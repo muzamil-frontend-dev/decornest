@@ -1,12 +1,22 @@
 "use client";
 
-import React from "react";
+import React, { useState } from "react";
 import {
   MagnifyingGlassIcon,
   StarIcon,
   UserIcon,
   ShoppingCartIcon
 } from "@heroicons/react/24/outline";
+import { useCart } from "@/lib/store/cartStore";
+import { useAuth } from "@/lib/store/authStore";
+import { useWishlist } from "@/lib/store/wishlistStore";
+import CartSidebar from "@/app/ui/CartSidebar";
+import AuthModal from "@/app/ui/AuthModal";
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@/components/ui/popover";
 import {
   NavigationMenu,
   NavigationMenuContent,
@@ -42,7 +52,7 @@ import {
 } from "@/components/ui/input-group";
 import { SearchIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import clsx from "clsx";
 
 const NavList: {
@@ -120,9 +130,26 @@ const NavList: {
 
 export default function Header() {
   const pathname = usePathname();
+  const router = useRouter();
+  const { getTotalItems } = useCart();
+  const { user, signOut } = useAuth();
+  const { wishlist } = useWishlist();
+  const [cartOpen, setCartOpen] = useState(false);
+  const [authOpen, setAuthOpen] = useState(false);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [searchOpen, setSearchOpen] = useState(false);
   const plugin = React.useRef(
     Autoplay({ delay: 2000, stopOnInteraction: true })
   );
+
+  function handleSearch(e: React.FormEvent) {
+    e.preventDefault();
+    if (searchQuery.trim()) {
+      router.push(`/products?search=${encodeURIComponent(searchQuery.trim())}`);
+      setSearchOpen(false);
+      setSearchQuery("");
+    }
+  }
   return (
     <header className="py-4 bg-white-600 text-black shadow-md">
       <section className="container mx-auto flex items-center justify-between">
@@ -244,69 +271,99 @@ export default function Header() {
           </NavigationMenu>
         </div>
         <div className="flex gap-6">
-          <Dialog>
+          <Dialog open={searchOpen} onOpenChange={setSearchOpen}>
             <DialogTrigger>
               <MagnifyingGlassIcon className="h-5 w-5" />
             </DialogTrigger>
             <DialogContent className="max-w-full top-0 translate-y-0 sm:rounded-none">
               <div className="container mx-auto">
-                <InputGroup>
-                  <InputGroupInput placeholder="Search..." />
-                  <InputGroupAddon>
-                    <SearchIcon />
-                  </InputGroupAddon>
-                  <InputGroupAddon align="inline-end">
-                    <InputGroupButton>Search</InputGroupButton>
-                  </InputGroupAddon>
-                </InputGroup>
+                <form onSubmit={handleSearch}>
+                  <InputGroup>
+                    <InputGroupInput 
+                      placeholder="Search for furniture..." 
+                      value={searchQuery}
+                      onChange={(e) => setSearchQuery(e.target.value)}
+                      autoFocus
+                    />
+                    <InputGroupAddon>
+                      <SearchIcon />
+                    </InputGroupAddon>
+                    <InputGroupAddon align="inline-end">
+                      <InputGroupButton type="submit">Search</InputGroupButton>
+                    </InputGroupAddon>
+                  </InputGroup>
+                </form>
                 <div className="mt-6">
-                  <h2 className="text-xs font-bold">HOT SEARCHES:</h2>
-                  <div className="flex gap-2 mt-1">
-                    <Button className="bg-gray-500 text-white">Plant</Button>
-                    <Button className="bg-gray-500 text-white">Clock</Button>
-                    <Button className="bg-gray-500 text-white">Chair</Button>
-                    <Button className="bg-gray-500 text-white">Lamp</Button>
+                  <h2 className="text-xs font-bold">POPULAR SEARCHES:</h2>
+                  <div className="flex gap-2 mt-1 flex-wrap">
+                    <Link href="/products?search=sofa" onClick={() => setSearchOpen(false)}>
+                      <Button variant="outline" size="sm">Sofa</Button>
+                    </Link>
+                    <Link href="/products?search=chair" onClick={() => setSearchOpen(false)}>
+                      <Button variant="outline" size="sm">Chair</Button>
+                    </Link>
+                    <Link href="/products?search=bed" onClick={() => setSearchOpen(false)}>
+                      <Button variant="outline" size="sm">Bed</Button>
+                    </Link>
+                    <Link href="/products?search=table" onClick={() => setSearchOpen(false)}>
+                      <Button variant="outline" size="sm">Table</Button>
+                    </Link>
                   </div>
                 </div>
               </div>
             </DialogContent>
           </Dialog>
-          <Dialog>
-            <DialogTrigger>
+          {user ? (
+            <Popover>
+              <PopoverTrigger>
+                <UserIcon className="h-5 w-5" />
+              </PopoverTrigger>
+              <PopoverContent className="w-56" align="end">
+                <div className="space-y-2">
+                  <div className="px-2 py-1 border-b">
+                    <p className="text-sm font-medium truncate">{user.email}</p>
+                  </div>
+                  <Link href="/account" className="block px-2 py-2 hover:bg-gray-100 rounded">
+                    My Account
+                  </Link>
+                  <Link href="/wishlist" className="block px-2 py-2 hover:bg-gray-100 rounded">
+                    Wishlist
+                  </Link>
+                  <button
+                    onClick={signOut}
+                    className="w-full text-left px-2 py-2 hover:bg-gray-100 rounded text-red-600"
+                  >
+                    Sign Out
+                  </button>
+                </div>
+              </PopoverContent>
+            </Popover>
+          ) : (
+            <button onClick={() => setAuthOpen(true)}>
               <UserIcon className="h-5 w-5" />
-            </DialogTrigger>
-            <DialogContent className="max-w-sm h-full left-auto right-0 translate-x-0 sm:rounded-none">
-              <DialogTitle>Are you absolutely sure?</DialogTitle>
-              <DialogDescription>
-                This action cannot be undone. This will permanently delete your
-                account and remove your data from our servers.
-              </DialogDescription>
-            </DialogContent>
-          </Dialog>
-          <Dialog>
-            <DialogTrigger>
-              <StarIcon className="h-5 w-5" />
-            </DialogTrigger>
-            <DialogContent className="max-w-sm h-full left-auto right-0 translate-x-0 sm:rounded-none">
-              <DialogTitle>Are you absolutely sure?</DialogTitle>
-              <DialogDescription>
-                This action cannot be undone. This will permanently delete your
-                account and remove your data from our servers.
-              </DialogDescription>
-            </DialogContent>
-          </Dialog>
-          <Dialog>
-            <DialogTrigger>
-              <ShoppingCartIcon className="h-5 w-5" />
-            </DialogTrigger>
-            <DialogContent className="max-w-sm h-full left-auto right-0 translate-x-0 sm:rounded-none">
-              <DialogTitle>Are you absolutely sure?</DialogTitle>
-              <DialogDescription>
-                This action cannot be undone. This will permanently delete your
-                account and remove your data from our servers.
-              </DialogDescription>
-            </DialogContent>
-          </Dialog>
+            </button>
+          )}
+          <AuthModal open={authOpen} onClose={() => setAuthOpen(false)} />
+          <Link href="/wishlist" className="relative">
+            <StarIcon className="h-5 w-5" />
+            {wishlist.length > 0 && (
+              <span className="absolute -top-2 -right-2 bg-blue-500 text-white text-xs rounded-full h-5 w-5 flex items-center justify-center font-semibold">
+                {wishlist.length}
+              </span>
+            )}
+          </Link>
+          <button 
+            onClick={() => setCartOpen(true)}
+            className="relative"
+          >
+            <ShoppingCartIcon className="h-5 w-5" />
+            {getTotalItems() > 0 && (
+              <span className="absolute -top-2 -right-2 bg-red-500 text-white text-xs rounded-full h-5 w-5 flex items-center justify-center font-semibold">
+                {getTotalItems()}
+              </span>
+            )}
+          </button>
+          <CartSidebar open={cartOpen} onClose={() => setCartOpen(false)} />
         </div>
       </section>
     </header>
