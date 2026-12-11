@@ -1,81 +1,103 @@
-import { db } from "@vercel/postgres";
-import { users, products } from "../lib/placeholder-data";
+import { NextResponse } from 'next/server';
+import { createClient } from '@supabase/supabase-js';
+import { categories, spaces, products } from '@/app/lib/placeholder-data';
 
-const client = await db.connect();
-
-async function seedUsers() {
-  console.log("🚀 ~ seedUsers ~ seedUsers");
-  await client.sql`CREATE EXTENSION IF NOT EXISTS "uuid-ossp"`;
-  await client.sql`
-    CREATE TABLE IF NOT EXISTS users (
-      id UUID DEFAULT uuid_generate_v4() PRIMARY KEY,
-      name VARCHAR(255) NOT NULL,
-      email TEXT NOT NULL UNIQUE,
-      password TEXT NOT NULL
-    );
-  `;
-
-  const insertedUsers = await Promise.all(
-    users.map(async (user) => {
-      return client.sql`
-        INSERT INTO users (name, email, password)
-        VALUES (${user.name}, ${user.email}, ${user.password})
-        ON CONFLICT (id) DO NOTHING;
-      `;
-    })
-  );
-
-  return insertedUsers;
-}
-
-async function seedProducts() {
-  console.log("🚀 ~ seedProducts ~ seedProducts");
-  await client.sql`CREATE EXTENSION IF NOT EXISTS "uuid-ossp"`;
-
-  await client.sql`
-    CREATE TABLE IF NOT EXISTS products (
-      id UUID DEFAULT uuid_generate_v4() PRIMARY KEY,
-      name VARCHAR(255) NOT NULL,
-      image VARCHAR(255) NOT NULL,
-      description TEXT NOT NULL,
-      color VARCHAR(255) NOT NULL,
-      category VARCHAR(255) NOT NULL,
-      fabric VARCHAR(255) NOT NULL,
-      price INT NOT NULL,
-      count_in_stock INT NOT NULL,
-      rating FLOAT NOT NULL,
-      num_reviews INT NOT NULL,
-      is_active BOOLEAN NOT NULL
-    );
-  `;
-
-  const insertedProducts = await Promise.all(
-    products.map(
-      (product) => client.sql`
-        INSERT INTO products (name, image, description, color, category, fabric, price, count_in_stock, rating, num_reviews, is_active)
-        VALUES (${product.name}, ${product.image}, ${product.description}, ${product.color}, ${product.category}, ${product.fabric}, ${product.price}, ${product.countInStock}, ${product.rating}, ${product.numReviews}, ${product.isActive})
-        ON CONFLICT (id) DO NOTHING;
-      `
-    )
-  );
-
-  return insertedProducts;
-}
+const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL!;
+const supabaseServiceKey = process.env.SUPABASE_SERVICE_ROLE_KEY!;
 
 export async function GET() {
-  // return Response.json({
-  //   message:
-  //     "Uncomment this file and remove this line. You can delete this file when you are finished.",
-  // });
   try {
-    await client.sql`BEGIN`;
-    await seedUsers();
-    await seedProducts();
-    await client.sql`COMMIT`;
+    if (!supabaseUrl || !supabaseServiceKey) {
+      return NextResponse.json(
+        { error: 'Missing environment variables. Make sure NEXT_PUBLIC_SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY are set.' },
+        { status: 500 }
+      );
+    }
 
-    return Response.json({ message: "Database seeded successfully" });
+    const supabase = createClient(supabaseUrl, supabaseServiceKey);
+
+    const results = {
+      categories: 0,
+      spaces: 0,
+      products: 0,
+    };
+
+    // Seed categories
+    console.log('Seeding categories...');
+    const { data: categoryData, error: categoryError } = await supabase
+      .from('categories')
+      .upsert(categories, { onConflict: 'slug' })
+      .select();
+    
+    if (categoryError) {
+      console.error('Category error:', categoryError);
+      throw categoryError;
+    }
+    results.categories = categoryData?.length || 0;
+
+    // Seed spaces
+    console.log('Seeding spaces...');
+    const { data: spaceData, error: spaceError } = await supabase
+      .from('spaces')
+      .upsert(spaces, { onConflict: 'slug' })
+      .select();
+    
+    if (spaceError) {
+      console.error('Space error:', spaceError);
+      throw spaceError;
+    }
+    results.spaces = spaceData?.length || 0;
+
+    // Create maps for category and space IDs
+    const categoryMap = new Map(categoryData?.map(c => [c.slug, c.id]));
+    const spaceMap = new Map(spaceData?.map(s => [s.slug, s.id]));
+
+    // Seed products
+    console.log('Seeding products...');
+    const productsToInsert = products.map(product => ({
+      name: product.name,
+      slug: product.slug,
+      description: product.description,
+      price: product.price,
+      discount_price: product.discount_price,
+      category_id: categoryMap.get(product.category_slug),
+      space_id: product.space_slug ? spaceMap.get(product.space_slug) : null,
+      images: product.images,
+      stock_quantity: product.stock_quantity,
+      featured: product.featured,
+      rating: product.rating,
+      review_count: product.review_count,
+      specifications: product.specifications,
+    }));
+
+    const { data: productData, error: productError } = await supabase
+      .from('products')
+      .upsert(productsToInsert, { onConflict: 'slug' })
+      .select();
+    
+    if (productError) {
+      console.error('Product error:', productError);
+      throw productError;
+    }
+    results.products = productData?.length || 0;
+
+    return NextResponse.json({
+      message: 'Database seeded successfully!',
+      results: {
+        categories: `${results.categories} categories seeded`,
+        spaces: `${results.spaces} spaces seeded`,
+        products: `${results.products} products seeded`,
+      },
+    });
+
   } catch (error) {
-    await client.sql`ROLLBACK`;
-    return Response.json({ error }, { status: 500 });
+    console.error('Error seeding database:', error);
+    return NextResponse.json(
+      { 
+        error: 'Failed to seed database', 
+        details: error instanceof Error ? error.message : 'Unknown error' 
+      },
+      { status: 500 }
+    );
   }
 }
