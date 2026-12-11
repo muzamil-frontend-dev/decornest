@@ -1,8 +1,8 @@
 .next
+.env
 node_modules
 package-lock.json
 
 # env files (contain secrets)
-.env
 .env*.local
 *.tsbuildinfo
